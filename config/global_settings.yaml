@@ -1,0 +1,138 @@
+# =============================================================================
+# config/global_settings.yaml
+# =============================================================================
+# Global configurations that apply to all data sources
+
+default_settings:
+  retry_count: 3
+  timeout: 30
+  email_on_failure: true
+  email_on_retry: false
+  # Default timezone for all DAG schedules (can be overridden per-pipeline)
+  # Recommended: "UTC" to avoid Daylight Saving Time complications
+  # Valid values: IANA timezone names (e.g., "America/New_York", "Europe/London", "Asia/Tokyo")
+  default_timezone: "UTC"
+
+# =============================================================================
+# MULTI-TENANCY CONFIGURATION
+# =============================================================================
+# All pipelines MUST belong to a tenant. Tenant defines:
+# - Resource pools for execution isolation
+# - Connection mappings for data destinations
+# - Kafka topic prefixes for event namespacing
+# - Owner assignment for DAG ownership
+
+tenants:
+  # Development/Test tenant for framework testing
+  shared_services:
+    description: "Shared infrastructure and test pipelines"
+    owner: "platform-team"
+    pool: "shared_pool"
+    pool_slots: 32
+    connections:
+      snowflake: "snowflake-default"
+      azure_data_lake: "azure_data_lake_default"
+      azure_blob: "azure_blob_default"
+    kafka:
+      topic_prefix: "shared"
+    tags:
+      - "shared"
+      - "platform"
+
+  # Example production tenant - Team Alpha
+  team_alpha:
+    description: "Team Alpha production pipelines"
+    owner: "team-alpha-engineers"
+    pool: "team_alpha_pool"
+    pool_slots: 16
+    connections:
+      snowflake: "snowflake_team_alpha"
+      azure_data_lake: "adl_team_alpha"
+      azure_blob: "blob_team_alpha"
+    kafka:
+      topic_prefix: "team_alpha"
+    tags:
+      - "team_alpha"
+      - "production"
+
+  # Example production tenant - Team Beta
+  team_beta:
+    description: "Team Beta production pipelines"
+    owner: "team-beta-engineers"
+    pool: "team_beta_pool"
+    pool_slots: 8
+    connections:
+      snowflake: "snowflake_team_beta"
+      azure_data_lake: "adl_team_beta"
+      azure_blob: "blob_team_beta"
+    kafka:
+      topic_prefix: "team_beta"
+    tags:
+      - "team_beta"
+      - "production"
+
+# Legacy connections (used as fallback when tenant connection not specified)
+connections:
+  snowflake_default: "snowflake-default"
+  azure_data_lake: "azure_data_lake_default"
+  azure_blob: "azure_blob_default"
+
+notification:
+  email_on_success: false
+  email_on_failure: true
+  failure_recipients: ["prajayraj.rathore@rlam.co.uk"]
+  success_recipients: ["data-team@rlam.co.uk"]
+
+data_quality:
+  enable_validation: true
+  validation_failure_action: "fail" # or "warn" or "skip"
+  data_profiling: true
+
+audit:
+  track_lineage: true
+  log_transformations: true
+  retention_days: 90
+
+# =============================================================================
+# CENTRALIZED TIMEOUT CONFIGURATION
+# =============================================================================
+# All timeout values in seconds. Can be overridden by environment variables.
+# Environment variable names follow pattern: TIMEOUT_<COMPONENT>_<OPERATION>
+
+timeouts:
+  # HTTP data fetching
+  http:
+    request: 30           # HTTP request timeout (env: TIMEOUT_HTTP_REQUEST)
+    retry_backoff: 1.0    # Exponential backoff base (env: TIMEOUT_HTTP_RETRY_BACKOFF)
+    max_retries: 3        # Max retry attempts (env: TIMEOUT_HTTP_MAX_RETRIES)
+
+  # Formula engine (DoS protection)
+  formula:
+    evaluation: 5.0       # Max formula execution time (env: TIMEOUT_FORMULA_EVALUATION)
+    max_length: 10240     # Max formula length in bytes (env: FORMULA_MAX_LENGTH)
+    max_nesting: 10       # Max parenthesis nesting depth (env: FORMULA_MAX_NESTING)
+
+  # Kafka operations
+  kafka:
+    request: 30           # Kafka request timeout in seconds (env: TIMEOUT_KAFKA_REQUEST)
+    flush: 10             # Producer flush timeout (env: TIMEOUT_KAFKA_FLUSH)
+    socket: 5             # Socket connection timeout (env: TIMEOUT_KAFKA_SOCKET)
+    message: 10           # Message delivery timeout (env: TIMEOUT_KAFKA_MESSAGE)
+    circuit_recovery: 30  # Circuit breaker recovery (env: TIMEOUT_KAFKA_CIRCUIT_RECOVERY)
+
+  # SFTP operations
+  sftp:
+    connect: 30           # SFTP connection timeout (env: TIMEOUT_SFTP_CONNECT)
+    banner: 30            # SSH banner timeout (env: TIMEOUT_SFTP_BANNER)
+    auth: 30              # SSH auth timeout (env: TIMEOUT_SFTP_AUTH)
+    channel: 30           # SFTP channel timeout (env: TIMEOUT_SFTP_CHANNEL)
+
+  # Database operations
+  database:
+    snowflake_query: 300  # Snowflake query timeout (env: TIMEOUT_SNOWFLAKE_QUERY)
+    connection: 30        # Connection establishment (env: TIMEOUT_DB_CONNECTION)
+
+  # Health checks
+  health_check:
+    kafka_poke_interval: 5   # Sensor poke interval (env: TIMEOUT_HEALTH_KAFKA_POKE)
+    kafka_timeout: 60        # Sensor overall timeout (env: TIMEOUT_HEALTH_KAFKA_TIMEOUT)

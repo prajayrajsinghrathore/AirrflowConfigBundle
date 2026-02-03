@@ -1,0 +1,101 @@
+# File: config/data_sources/finnhub.yaml
+
+# =============================================================================
+# MULTI-TENANCY METADATA (REQUIRED)
+# =============================================================================
+metadata:
+  tenant: "shared_services"
+  description: "Finnhub SEC filings data pipeline for Apple Inc."
+
+data_source:
+  name: "finnhub"
+  type: "rest_api"
+  # SEC filings for the company with CIK 320193, which is Apple Inc.
+  endpoint: "https://finnhub.io/api/v1/stock/filings?cik=320193&token=d1jat7pr01qkl9jb5aogd1jat7pr01qkl9jb5ap0"
+  authentication:
+    type: "none" # No authentication needed for this API
+  request_config:
+    method: "GET"
+    timeout: 10
+    retry_count: 2
+    headers:
+      Accept: "application/json"
+
+validation_rules:
+  - field: "accessNumber"
+    type: "string"
+    max_length: 500
+    required: true
+  - field: "symbol"
+    type: "string"
+    max_length: 500
+    required: true
+  - field: "cik"
+    type: "string"
+    required: true
+
+transformation:
+  column_types:
+    accessNumber: "string"
+    symbol: "string"
+    cik: "string"
+
+  new_columns:
+    setup_upper: "accessNumber.str.upper()"
+    processed_at: "pd.Timestamp.now()"
+
+  filters:
+    setup_length: "> 10" # Only jokes longer than 10 characters
+
+# No enrichment needed for this test
+enrichment: []
+
+# Data quality validation with Soda Core
+validation:
+  soda_checks:
+    checks:
+      - type: row_count
+        min: 1
+      - type: missing_count
+        column: accessNumber
+        max: 0
+      - type: missing_count
+        column: symbol
+        max: 0
+  quality_gates:
+    fail_threshold: 0.8
+    warn_threshold: 0.95
+    quarantine_invalid: true
+
+destination:
+  primary:
+    type: "snowflake_table"
+    table: "METRICS.COMPANY_FILINGS"
+
+  backup:
+    type: "object_storage"
+    uri: "az://bronze-data@azure_default/backup/finnhub/filings_{{ ds }}.parquet"
+    file_format: "parquet"
+
+  archive:
+    type: "object_storage"
+    uri: "az://archive-data@azure_default/finnhub/{{ execution_date.year }}/{{ execution_date.month }}/filings.json"
+    file_format: "json"
+  
+  quarantine:
+    type: "snowflake_table"
+    table: "DQ_AUDIT.QUARANTINE_RECORDS"
+    hitl:
+      enabled: true
+      timeout_hours: 48
+      allowed_roles: ["data-steward", "admin", "finance-lead"]
+
+schedule:
+  interval: "*/1 * * * *" # Every minute for testing
+  start_date: "2024-01-01"
+  timezone: "UTC"
+  catchup: false
+  tags: ["test", "finnhub_api", "development"]
+
+event:
+  topic: "SEC_filings_data_applice_inc"

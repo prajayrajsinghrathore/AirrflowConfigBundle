@@ -1,0 +1,58 @@
+# =============================================================================
+# MULTI-TENANCY METADATA (REQUIRED)
+# =============================================================================
+metadata:
+  tenant: "shared_services"
+  description: "Simple test pipeline using GitHub API"
+
+data_source:
+  name: "simple_test"
+  type: "rest_api"
+  endpoint: "https://api.github.com/users/octocat"
+  authentication:
+    type: "none"
+
+transformation:
+  new_columns:
+    name_upper: "name.str.upper() if 'name' in locals() else 'UNKNOWN'"
+    processed_at: "pd.Timestamp.now()"
+
+# Data quality validation
+validation:
+  soda_checks:
+    checks:
+      - type: row_count
+        min: 1
+  quality_gates:
+    fail_threshold: 0.0
+    warn_threshold: 0.95
+    quarantine_invalid: true
+
+destination:
+  primary:
+    type: "print_logs"
+    max_rows: 5
+  
+  backup:
+    type: "object_storage"
+    uri: "s3://test-bucket@aws_default/github-users/octocat_{{ ds }}.parquet"
+  
+  quarantine:
+    type: "object_storage"
+    path: "quarantine/simple_test/{{ ds }}/invalid_records.parquet"
+    conn_id: "azure_default"
+    hitl:
+      enabled: true
+      timeout_hours: 24
+      allowed_roles: ["data-steward"]
+
+schedule:
+  interval: "0 */2 * * *"  # Every 2 hours
+  start_date: "2024-01-01"
+  timezone: "UTC"
+  catchup: false
+  tags: ["simple_test"]
+  deadline:
+    enabled: true
+    timeout_minutes: 15
+    email_enabled: false
